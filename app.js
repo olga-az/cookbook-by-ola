@@ -1,8 +1,7 @@
-const ADMIN_PIN = "7654"; // <-- Замени на свой фиксированный ПИН-код
+const ADMIN_PIN = "1234"; // <-- Замени на свой фиксированный ПИН-код
 const DB_NAME = "CookbookByOlaDB";
 const DB_VERSION = 1;
 const STORE_NAME = "recipes";
-const SEED_FLAG = "cookbook_ola_seeded_v1";
 
 let db = null;
 let allRecipes = [];
@@ -62,20 +61,18 @@ function deleteRecipeFromDB(id) {
 }
 
 async function seedInitialRecipesIfNeeded() {
-  if (localStorage.getItem(SEED_FLAG)) return;
   const existing = await getAllRecipes();
-  if (existing.length === 0 && Array.isArray(window.INITIAL_RECIPES)) {
+  if (existing.length === 0 && typeof INITIAL_RECIPES !== "undefined" && Array.isArray(INITIAL_RECIPES)) {
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
-    for (const item of window.INITIAL_RECIPES) {
+    for (const item of INITIAL_RECIPES) {
       store.put(item);
     }
     await new Promise((resolve, reject) => {
-      tx.oncomplete = resolve;
+      tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
   }
-  localStorage.setItem(SEED_FLAG, "1");
 }
 
 // --- Сжатие фото перед сохранением ---
@@ -458,7 +455,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("recipe-modal").classList.add("hidden");
   });
 
-  // ПИН-код и выход из режима редактирования
+  // Кнопка замка / ПИН-код / выход из режима редактирования
   const pinModal = document.getElementById("pin-modal");
   const pinInput = document.getElementById("pin-input");
   const pinError = document.getElementById("pin-error");
