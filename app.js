@@ -2,6 +2,7 @@ const ADMIN_PIN = "7654"; // <-- Замени на свой фиксирован
 const DB_NAME = "CookbookByOlaDB";
 const DB_VERSION = 1;
 const STORE_NAME = "recipes";
+const SEED_FLAG = "cookbook_ola_seeded_v1";
 
 let db = null;
 let allRecipes = [];
@@ -60,6 +61,23 @@ function deleteRecipeFromDB(id) {
   });
 }
 
+async function seedInitialRecipesIfNeeded() {
+  if (localStorage.getItem(SEED_FLAG)) return;
+  const existing = await getAllRecipes();
+  if (existing.length === 0 && Array.isArray(window.INITIAL_RECIPES)) {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    for (const item of window.INITIAL_RECIPES) {
+      store.put(item);
+    }
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  localStorage.setItem(SEED_FLAG, "1");
+}
+
 // --- Сжатие фото перед сохранением ---
 function compressImage(file, maxWidth = 900, quality = 0.78) {
   return new Promise((resolve, reject) => {
@@ -92,12 +110,6 @@ function compressImage(file, maxWidth = 900, quality = 0.78) {
 function normalizeHashtag(raw) {
   const cleaned = raw.trim().toLowerCase().replace(/^#+/, "");
   return cleaned ? `#${cleaned}` : "";
-}
-
-function normalizeHashtags(raw) {
-  if (!raw) return [];
-  const items = Array.isArray(raw) ? raw : raw.split(/[\s,]+/);
-  return [...new Set(items.map(normalizeHashtag).filter(Boolean))];
 }
 
 function getAllUniqueTags() {
@@ -343,7 +355,6 @@ async function handleSaveRecipe() {
     return;
   }
 
-  // Если пользователь ввёл хештег в поле, но забыл нажать "+ Добавить"
   addNewTagFromInput();
 
   const urlInput = document.getElementById("field-photo-url").value.trim();
@@ -379,68 +390,6 @@ async function handleSaveRecipe() {
   }
 }
 
-// --- Импорт из Blogger XML ---
-async function importFromBloggerXML(file) {
-  const text = await file.text();
-  const parser = new DOMParser();
-  const xmlDoc = parser.parseFromString(text, "text/xml");
-  const entries = Array.from(xmlDoc.getElementsByTagName("entry"));
-
-  let importedCount = 0;
-
-  for (const entry of entries) {
-    const categories = Array.from(entry.getElementsByTagName("category"));
-    const isPost = categories.some((c) => (c.getAttribute("term") || "").includes("#post"));
-    if (!isPost) continue;
-
-    const titleEl = entry.getElementsByTagName("title")[0];
-    const title = titleEl ? titleEl.textContent.trim() : "Без названия";
-
-    const labels = categories
-      .filter((c) => (c.getAttribute("scheme") || "").includes("blogger.com"))
-      .map((c) => c.getAttribute("term"))
-      .filter(Boolean);
-
-    const category = labels[0] || "Из блога";
-    const hashtags = normalizeHashtags(labels);
-
-    const links = Array.from(entry.getElementsByTagName("link"));
-    const altLink = links.find((l) => l.getAttribute("rel") === "alternate");
-    const sourceUrl = altLink ? altLink.getAttribute("href") : "";
-
-    const contentEl = entry.getElementsByTagName("content")[0];
-    const htmlStr = contentEl ? contentEl.textContent : "";
-    const tempDiv = document.createElement("div");
-    tempDiv.innerHTML = htmlStr;
-
-    const firstImg = tempDiv.querySelector("img");
-    const photo = firstImg ? firstImg.getAttribute("src") || "" : "";
-
-    const rawLines = tempDiv.innerText
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    const recipe = {
-      id: `blogger_${Date.now()}_${importedCount}`,
-      title,
-      photo,
-      category,
-      hashtags,
-      ingredients: [],
-      steps: rawLines,
-      sourceUrl,
-      updatedAt: Date.now() + importedCount
-    };
-
-    await saveRecipeToDB(recipe);
-    importedCount++;
-  }
-
-  await refreshUI();
-  alert(`Импортировано рецептов из Blogger: ${importedCount}`);
-}
-
 // --- Авторизация по ПИН-коду ---
 function setAdminMode(enabled) {
   isAdmin = enabled;
@@ -457,6 +406,7 @@ function setAdminMode(enabled) {
 // --- Инициализация событий ---
 document.addEventListener("DOMContentLoaded", async () => {
   await initDB();
+  await seedInitialRecipesIfNeeded();
   await refreshUI();
 
   if ("serviceWorker" in navigator) {
@@ -508,7 +458,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("recipe-modal").classList.add("hidden");
   });
 
-  // Кнопка замка / ПИН-код / выход из режима редактирования
+  // ПИН-код и выход из режима редактирования
   const pinModal = document.getElementById("pin-modal");
   const pinInput = document.getElementById("pin-input");
   const pinError = document.getElementById("pin-error");
@@ -605,39 +555,5 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("field-photo-url").value = "";
     document.getElementById("field-photo-file").value = "";
     updatePhotoPreview("");
-  });
-
-  // Импорт XML из Blogger
-  document.getElementById("import-xml-input").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    await importFromBloggerXML(file);
-    e.target.value = "";
-  });
-
-  // Экспорт в JSON
-  document.getElementById("btn-export-json").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(allRecipes, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `cookbook-by-ola-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-
-  // Восстановление из JSON
-  document.getElementById("import-json-input").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const list = JSON.parse(await file.text());
-    for (const item of list) {
-      if (item && item.id && item.title) {
-        await saveRecipeToDB(item);
-      }
-    }
-    await refreshUI();
-    e.target.value = "";
-    alert("База рецептов восстановлена!");
   });
 });
