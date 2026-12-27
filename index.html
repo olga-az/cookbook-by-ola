@@ -39,7 +39,7 @@
       <div id="hashtags-bar" class="chips-row hashtags-row"></div>
     </header>
 
-    <!-- Панель управления (видна только после ввода ПИН-кода) -->
+    <!-- Панель управления (только ручное добавление) -->
     <section id="admin-panel" class="admin-panel hidden">
       <div class="admin-panel-header">
         <span class="admin-badge">🔓 Режим редактирования</span>
@@ -47,15 +47,6 @@
       </div>
       <div class="admin-buttons">
         <button id="btn-add-recipe" class="primary-btn full-width-btn">➕ Добавить рецепт вручную</button>
-        <label class="secondary-btn file-label">
-          📥 Импорт Blogger (.xml)
-          <input type="file" id="import-xml-input" accept=".xml,text/xml" hidden />
-        </label>
-        <button id="btn-export-json" class="secondary-btn">💾 Бэкап (.json)</button>
-        <label class="secondary-btn file-label">
-          📂 Восстановить (.json)
-          <input type="file" id="import-json-input" accept=".json,application/json" hidden />
-        </label>
       </div>
     </section>
 
@@ -66,7 +57,7 @@
       <div id="empty-state" class="empty-state hidden">
         <div class="empty-icon">🍲</div>
         <h3>Рецептов пока нет</h3>
-        <p>Нажми 🔒 в правом верхнем углу, введи ПИН-код и добавь первый рецепт вручную или импортируй XML из Blogger.</p>
+        <p>Нажми 🔒 в правом верхнем углу, введи ПИН-код и добавь рецепт вручную.</p>
       </div>
     </main>
   </div>
@@ -135,17 +126,17 @@
 
       <label class="field-group">
         <span>Основной текст / пошаговое приготовление (каждый шаг с новой строки)</span>
-        <textarea id="field-steps" rows="9" placeholder="Опиши процесс приготовления по шагам или добавь заметки к рецепту..."></textarea>
+        <textarea id="field-steps" rows="9" placeholder="Опиши процесс приготовления по шагам..."></textarea>
       </label>
 
       <label class="field-group">
         <span>Ссылка на источник</span>
-        <input type="url" id="field-source" placeholder="https://blogspot.com..." />
+        <input type="url" id="field-source" placeholder="https://..." />
       </label>
     </form>
   </div>
 
-  <!-- Модалка ввода ПИН-кода (перекрывает весь экран) -->
+  <!-- Модалка ввода ПИН-кода -->
   <div id="pin-modal" class="pin-overlay hidden">
     <div class="dialog-box">
       <div class="pin-icon">🔐</div>
@@ -160,6 +151,7 @@
     </div>
   </div>
 
+  <script src="recipes.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
