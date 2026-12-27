@@ -1,8 +1,9 @@
-const CACHE_NAME = "cookbook-ola-v3";
+const CACHE_NAME = "cookbook-ola-v4";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
+  "./recipes.js",
   "./app.js",
   "./manifest.json"
 ];
