@@ -39,7 +39,7 @@
       <div id="hashtags-bar" class="chips-row hashtags-row"></div>
     </header>
 
-    <!-- Панель управления (только ручное добавление) -->
+    <!-- Панель управления (только ручное добавление после ввода ПИН-кода) -->
     <section id="admin-panel" class="admin-panel hidden">
       <div class="admin-panel-header">
         <span class="admin-badge">🔓 Режим редактирования</span>
@@ -126,12 +126,12 @@
 
       <label class="field-group">
         <span>Основной текст / пошаговое приготовление (каждый шаг с новой строки)</span>
-        <textarea id="field-steps" rows="9" placeholder="Опиши процесс приготовления по шагам..."></textarea>
+        <textarea id="field-steps" rows="9" placeholder="Опиши процесс приготовления по шагам или добавь заметки к рецепту..."></textarea>
       </label>
 
       <label class="field-group">
         <span>Ссылка на источник</span>
-        <input type="url" id="field-source" placeholder="https://..." />
+        <input type="url" id="field-source" placeholder="https://blogspot.com..." />
       </label>
     </form>
   </div>
@@ -151,7 +151,7 @@
     </div>
   </div>
 
-  <script src="recipes.js"></script>
+  <script src="recipes-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
