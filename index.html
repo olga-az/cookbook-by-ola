@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Книга by OLA" />
+  <meta name="theme-color" content="#fffaf5" />
+  <title>Кулинарная книга by OLA</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Шапка -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div>
+          <h1>Кулинарная книга</h1>
+          <span class="subtitle">by OLA</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-admin-toggle" class="icon-btn" title="Режим редактора">🔒</button>
+          <button id="btn-add-recipe" class="primary-btn hidden">+ Рецепт</button>
+        </div>
+      </div>
+
+      <!-- Поиск -->
+      <div class="search-box">
+        <input type="search" id="search-input" placeholder="Поиск по названию рецепта..." autocomplete="off" />
+        <button id="btn-clear-search" class="clear-btn hidden">✕</button>
+      </div>
+
+      <!-- Фильтр по категориям -->
+      <div id="categories-bar" class="chips-row"></div>
+
+      <!-- Облако хештегов -->
+      <div id="hashtags-bar" class="chips-row hashtags-row"></div>
+    </header>
+
+    <!-- Панель управления (видна только после ввода ПИН-кода) -->
+    <section id="admin-panel" class="admin-panel hidden">
+      <div class="admin-panel-header">
+        <span>Режим редактора активен</span>
+        <button id="btn-lock-admin" class="text-btn">Заблокировать</button>
+      </div>
+      <div class="admin-buttons">
+        <label class="secondary-btn file-label">
+          📥 Импорт Blogger (.xml)
+          <input type="file" id="import-xml-input" accept=".xml,text/xml" hidden />
+        </label>
+        <button id="btn-export-json" class="secondary-btn">💾 Бэкап (.json)</button>
+        <label class="secondary-btn file-label">
+          📂 Восстановить (.json)
+          <input type="file" id="import-json-input" accept=".json,application/json" hidden />
+        </label>
+      </div>
+    </section>
+
+    <!-- Список рецептов -->
+    <main class="content">
+      <div id="results-info" class="results-info"></div>
+      <div id="recipes-grid" class="recipes-grid"></div>
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-icon">🍲</div>
+        <h3>Рецептов пока нет</h3>
+        <p>Нажми 🔒 в правом верхнем углу, введи ПИН-код и добавь первый рецепт или импортируй XML из Blogger.</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- Полноэкранный просмотр рецепта -->
+  <div id="recipe-modal" class="fullscreen-modal hidden">
+    <div class="modal-topbar">
+      <button id="btn-close-view" class="back-btn">← Назад</button>
+      <div id="view-admin-actions" class="view-actions hidden">
+        <button id="btn-edit-recipe" class="secondary-btn small">Изменить</button>
+        <button id="btn-delete-recipe" class="danger-btn small">Удалить</button>
+      </div>
+    </div>
+    <article id="recipe-view-body" class="recipe-view-body"></article>
+  </div>
+
+  <!-- Полноэкранная форма добавления / редактирования -->
+  <div id="editor-modal" class="fullscreen-modal hidden">
+    <div class="modal-topbar">
+      <button id="btn-close-editor" class="back-btn">Отмена</button>
+      <strong id="editor-title">Новый рецепт</strong>
+      <button id="btn-save-recipe" class="primary-btn small">Сохранить</button>
+    </div>
+    <form id="recipe-form" class="editor-body">
+      <input type="hidden" id="field-id" />
+
+      <label class="field-group">
+        <span>Название рецепта *</span>
+        <input type="text" id="field-title" required placeholder="Например: Шарлотка с яблоками" />
+      </label>
+
+      <div class="field-group">
+        <span>Фотография блюда</span>
+        <div class="photo-uploader">
+          <img id="photo-preview" class="photo-preview hidden" alt="Превью" />
+          <label class="secondary-btn file-label">
+            📷 Выбрать фото с телефона
+            <input type="file" id="field-photo-file" accept="image/*" hidden />
+          </label>
+          <input type="url" id="field-photo-url" placeholder="Или вставь прямую ссылку на фото (https://...)" />
+        </div>
+      </div>
+
+      <label class="field-group">
+        <span>Категория</span>
+        <input type="text" id="field-category" list="category-suggestions" placeholder="Например: Выпечка, Супы, Салаты" />
+        <datalist id="category-suggestions"></datalist>
+      </label>
+
+      <label class="field-group">
+        <span>Хештеги (через пробел или запятую)</span>
+        <input type="text" id="field-hashtags" placeholder="#завтрак #быстро #духовка" />
+      </label>
+
+      <label class="field-group">
+        <span>Ингредиенты (каждый с новой строки)</span>
+        <textarea id="field-ingredients" rows="6" placeholder="Яблоки — 3 шт.&#10;Яйца — 3 шт.&#10;Сахар — 150 г&#10;Мука — 150 г"></textarea>
+      </label>
+
+      <label class="field-group">
+        <span>Пошаговые действия (каждый шаг с новой строки)</span>
+        <textarea id="field-steps" rows="8" placeholder="Нарезать яблоки дольками.&#10;Взбить яйца с сахаром до пышной пены.&#10;Добавить муку и аккуратно перемешать.&#10;Выпекать 35 минут при 180 °C."></textarea>
+      </label>
+
+      <label class="field-group">
+        <span>Ссылка на оригинальный источник</span>
+        <input type="url" id="field-source" placeholder="https://blogspot.com..." />
+      </label>
+    </form>
+  </div>
+
+  <!-- Модалка ввода ПИН-кода -->
+  <div id="pin-modal" class="dialog-backdrop hidden">
+    <div class="dialog-box">
+      <h3>Введите ПИН-код</h3>
+      <p>Для добавления, изменения и удаления рецептов</p>
+      <input type="password" id="pin-input" inputmode="numeric" maxlength="8" placeholder="••••" />
+      <div id="pin-error" class="error-text hidden">Неверный ПИН-код</div>
+      <div class="dialog-actions">
+        <button id="btn-pin-cancel" class="secondary-btn">Отмена</button>
+        <button id="btn-pin-submit" class="primary-btn">Войти</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
