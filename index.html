@@ -16,15 +16,14 @@
   <div id="app">
     <!-- Шапка -->
     <header class="topbar">
-      <div class="topbar-inner">
-        <div>
-          <h1>Кулинарная книга</h1>
-          <span class="subtitle">by OLA</span>
-        </div>
-        <div class="topbar-actions">
-          <button id="btn-admin-toggle" class="icon-btn" title="Режим редактора">🔒</button>
-          <button id="btn-add-recipe" class="primary-btn hidden">+ Рецепт</button>
-        </div>
+      <div class="topbar-controls">
+        <button id="btn-admin-toggle" class="icon-btn" title="Войти в режим редактирования">🔒</button>
+        <button id="btn-exit-admin-top" class="danger-btn small hidden">Выйти из режима редактирования</button>
+      </div>
+
+      <div class="hero-header">
+        <h1>Кулинарная книга</h1>
+        <span class="subtitle">by OLA</span>
       </div>
 
       <!-- Поиск -->
@@ -43,10 +42,11 @@
     <!-- Панель управления (видна только после ввода ПИН-кода) -->
     <section id="admin-panel" class="admin-panel hidden">
       <div class="admin-panel-header">
-        <span>Режим редактора активен</span>
-        <button id="btn-lock-admin" class="text-btn">Заблокировать</button>
+        <span class="admin-badge">🔓 Режим редактирования</span>
+        <button id="btn-lock-admin" class="danger-btn small">Выйти</button>
       </div>
       <div class="admin-buttons">
+        <button id="btn-add-recipe" class="primary-btn full-width-btn">➕ Добавить рецепт вручную</button>
         <label class="secondary-btn file-label">
           📥 Импорт Blogger (.xml)
           <input type="file" id="import-xml-input" accept=".xml,text/xml" hidden />
@@ -66,7 +66,7 @@
       <div id="empty-state" class="empty-state hidden">
         <div class="empty-icon">🍲</div>
         <h3>Рецептов пока нет</h3>
-        <p>Нажми 🔒 в правом верхнем углу, введи ПИН-код и добавь первый рецепт или импортируй XML из Blogger.</p>
+        <p>Нажми 🔒 в правом верхнем углу, введи ПИН-код и добавь первый рецепт вручную или импортируй XML из Blogger.</p>
       </div>
     </main>
   </div>
@@ -93,22 +93,25 @@
     <form id="recipe-form" class="editor-body">
       <input type="hidden" id="field-id" />
 
+      <div class="field-group">
+        <span>Картинка блюда</span>
+        <div class="photo-uploader">
+          <div id="photo-preview-wrap" class="photo-preview-wrap hidden">
+            <img id="photo-preview" class="photo-preview" alt="Превью" />
+            <button type="button" id="btn-remove-photo" class="danger-btn small">Удалить фото</button>
+          </div>
+          <label class="secondary-btn file-label">
+            📷 Загрузить картинку с устройства
+            <input type="file" id="field-photo-file" accept="image/*" hidden />
+          </label>
+          <input type="url" id="field-photo-url" placeholder="Или вставь ссылку на картинку (https://...)" />
+        </div>
+      </div>
+
       <label class="field-group">
         <span>Название рецепта *</span>
         <input type="text" id="field-title" required placeholder="Например: Шарлотка с яблоками" />
       </label>
-
-      <div class="field-group">
-        <span>Фотография блюда</span>
-        <div class="photo-uploader">
-          <img id="photo-preview" class="photo-preview hidden" alt="Превью" />
-          <label class="secondary-btn file-label">
-            📷 Выбрать фото с телефона
-            <input type="file" id="field-photo-file" accept="image/*" hidden />
-          </label>
-          <input type="url" id="field-photo-url" placeholder="Или вставь прямую ссылку на фото (https://...)" />
-        </div>
-      </div>
 
       <label class="field-group">
         <span>Категория</span>
@@ -116,10 +119,14 @@
         <datalist id="category-suggestions"></datalist>
       </label>
 
-      <label class="field-group">
-        <span>Хештеги (через пробел или запятую)</span>
-        <input type="text" id="field-hashtags" placeholder="#завтрак #быстро #духовка" />
-      </label>
+      <div class="field-group">
+        <span>Хештеги (выбери из списка или добавь новый)</span>
+        <div id="editor-existing-tags" class="editor-tags-pool"></div>
+        <div class="new-tag-row">
+          <input type="text" id="field-new-tag" placeholder="Новый хештег (например: завтрак)" />
+          <button type="button" id="btn-add-tag" class="secondary-btn">+ Добавить</button>
+        </div>
+      </div>
 
       <label class="field-group">
         <span>Ингредиенты (каждый с новой строки)</span>
@@ -127,23 +134,24 @@
       </label>
 
       <label class="field-group">
-        <span>Пошаговые действия (каждый шаг с новой строки)</span>
-        <textarea id="field-steps" rows="8" placeholder="Нарезать яблоки дольками.&#10;Взбить яйца с сахаром до пышной пены.&#10;Добавить муку и аккуратно перемешать.&#10;Выпекать 35 минут при 180 °C."></textarea>
+        <span>Основной текст / пошаговое приготовление (каждый шаг с новой строки)</span>
+        <textarea id="field-steps" rows="9" placeholder="Опиши процесс приготовления по шагам или добавь заметки к рецепту..."></textarea>
       </label>
 
       <label class="field-group">
-        <span>Ссылка на оригинальный источник</span>
+        <span>Ссылка на источник</span>
         <input type="url" id="field-source" placeholder="https://blogspot.com..." />
       </label>
     </form>
   </div>
 
-  <!-- Модалка ввода ПИН-кода -->
-  <div id="pin-modal" class="dialog-backdrop hidden">
+  <!-- Модалка ввода ПИН-кода (перекрывает весь экран) -->
+  <div id="pin-modal" class="pin-overlay hidden">
     <div class="dialog-box">
-      <h3>Введите ПИН-код</h3>
-      <p>Для добавления, изменения и удаления рецептов</p>
-      <input type="password" id="pin-input" inputmode="numeric" maxlength="8" placeholder="••••" />
+      <div class="pin-icon">🔐</div>
+      <h3>Режим редактирования</h3>
+      <p>Введите ПИН-код для добавления, изменения и удаления рецептов</p>
+      <input type="password" id="pin-input" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off" />
       <div id="pin-error" class="error-text hidden">Неверный ПИН-код</div>
       <div class="dialog-actions">
         <button id="btn-pin-cancel" class="secondary-btn">Отмена</button>
