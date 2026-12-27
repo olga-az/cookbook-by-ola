@@ -1,4 +1,4 @@
-const ADMIN_PIN = "7654";
+const ADMIN_PIN = "7654"; // <-- Замени на свой фиксированный ПИН-код
 const DB_NAME = "CookbookByOlaDB";
 const DB_VERSION = 1;
 const STORE_NAME = "recipes";
@@ -10,6 +10,7 @@ let activeCategory = "Все";
 let activeHashtag = "";
 let searchQuery = "";
 let currentPhotoData = "";
+let editorSelectedTags = new Set();
 
 // --- IndexedDB ---
 function initDB() {
@@ -88,14 +89,21 @@ function compressImage(file, maxWidth = 900, quality = 0.78) {
 }
 
 // --- Утилиты ---
+function normalizeHashtag(raw) {
+  const cleaned = raw.trim().toLowerCase().replace(/^#+/, "");
+  return cleaned ? `#${cleaned}` : "";
+}
+
 function normalizeHashtags(raw) {
   if (!raw) return [];
   const items = Array.isArray(raw) ? raw : raw.split(/[\s,]+/);
-  const cleaned = items
-    .map((t) => t.trim().toLowerCase())
-    .filter(Boolean)
-    .map((t) => (t.startsWith("#") ? t : `#${t}`));
-  return [...new Set(cleaned)];
+  return [...new Set(items.map(normalizeHashtag).filter(Boolean))];
+}
+
+function getAllUniqueTags() {
+  const tagsSet = new Set();
+  allRecipes.forEach((r) => (r.hashtags || []).forEach((t) => tagsSet.add(t)));
+  return [...tagsSet].sort();
 }
 
 function escapeHTML(str = "") {
@@ -117,18 +125,13 @@ function renderFilters() {
     )
     .join("");
 
-  // Подсказки категорий в форме редактирования
   const datalist = document.getElementById("category-suggestions");
   datalist.innerHTML = categories
     .filter((c) => c !== "Все")
     .map((c) => `<option value="${escapeHTML(c)}">`)
     .join("");
 
-  // Все уникальные хештеги
-  const tagsSet = new Set();
-  allRecipes.forEach((r) => (r.hashtags || []).forEach((t) => tagsSet.add(t)));
-  const tags = [...tagsSet].sort();
-
+  const tags = getAllUniqueTags();
   const tagBar = document.getElementById("hashtags-bar");
   tagBar.innerHTML = tags
     .map(
@@ -244,7 +247,7 @@ function openRecipeView(id) {
       </section>
 
       <section class="view-section">
-        <h2>Пошаговое приготовление <small style="font-weight:400;color:var(--muted);font-size:12px;">(нажми на шаг, чтобы отметить)</small></h2>
+        <h2>Приготовление <small style="font-weight:400;color:var(--muted);font-size:12px;">(нажми на шаг, чтобы отметить)</small></h2>
         ${stepsHtml}
       </section>
 
@@ -265,6 +268,34 @@ function openRecipeView(id) {
   modal.scrollTop = 0;
 }
 
+// --- Выбор и создание хештегов в редакторе ---
+function renderEditorTags() {
+  const pool = document.getElementById("editor-existing-tags");
+  const allKnown = new Set([...getAllUniqueTags(), ...editorSelectedTags]);
+
+  if (allKnown.size === 0) {
+    pool.innerHTML = `<span style="font-size:12px;color:var(--muted);font-weight:400;">Хештегов пока нет — создай первый ниже</span>`;
+    return;
+  }
+
+  pool.innerHTML = [...allKnown]
+    .sort()
+    .map((tag) => {
+      const active = editorSelectedTags.has(tag);
+      return `<button type="button" class="chip tag ${active ? "active" : ""}" data-editor-tag="${escapeHTML(tag)}">${escapeHTML(tag)}</button>`;
+    })
+    .join("");
+}
+
+function addNewTagFromInput() {
+  const input = document.getElementById("field-new-tag");
+  const parts = input.value.split(/[\s,]+/).map(normalizeHashtag).filter(Boolean);
+  if (parts.length === 0) return;
+  parts.forEach((tag) => editorSelectedTags.add(tag));
+  input.value = "";
+  renderEditorTags();
+}
+
 // --- Редактор рецепта ---
 function openEditor(recipe = null) {
   if (!isAdmin) return;
@@ -274,26 +305,35 @@ function openEditor(recipe = null) {
   document.getElementById("field-id").value = recipe ? recipe.id : "";
   document.getElementById("field-title").value = recipe ? recipe.title : "";
   document.getElementById("field-category").value = recipe ? recipe.category || "" : "";
-  document.getElementById("field-hashtags").value = recipe ? (recipe.hashtags || []).join(" ") : "";
+  document.getElementById("field-new-tag").value = "";
   document.getElementById("field-ingredients").value = recipe ? (recipe.ingredients || []).join("\n") : "";
   document.getElementById("field-steps").value = recipe ? (recipe.steps || []).join("\n") : "";
   document.getElementById("field-source").value = recipe ? recipe.sourceUrl || "" : "";
+
+  editorSelectedTags = new Set(recipe ? recipe.hashtags || [] : []);
+  renderEditorTags();
 
   currentPhotoData = recipe ? recipe.photo || "" : "";
   document.getElementById("field-photo-url").value =
     currentPhotoData.startsWith("http") ? currentPhotoData : "";
   document.getElementById("field-photo-file").value = "";
 
-  const preview = document.getElementById("photo-preview");
-  if (currentPhotoData) {
-    preview.src = currentPhotoData;
-    preview.classList.remove("hidden");
-  } else {
-    preview.classList.add("hidden");
-  }
+  updatePhotoPreview(currentPhotoData);
 
   modal.classList.remove("hidden");
   modal.scrollTop = 0;
+}
+
+function updatePhotoPreview(src) {
+  const wrap = document.getElementById("photo-preview-wrap");
+  const preview = document.getElementById("photo-preview");
+  if (src) {
+    preview.src = src;
+    wrap.classList.remove("hidden");
+  } else {
+    preview.src = "";
+    wrap.classList.add("hidden");
+  }
 }
 
 async function handleSaveRecipe() {
@@ -302,6 +342,9 @@ async function handleSaveRecipe() {
     alert("Укажи название рецепта");
     return;
   }
+
+  // Если пользователь ввёл хештег в поле, но забыл нажать "+ Добавить"
+  addNewTagFromInput();
 
   const urlInput = document.getElementById("field-photo-url").value.trim();
   const finalPhoto = urlInput || currentPhotoData;
@@ -312,7 +355,7 @@ async function handleSaveRecipe() {
     title,
     photo: finalPhoto,
     category: document.getElementById("field-category").value.trim(),
-    hashtags: normalizeHashtags(document.getElementById("field-hashtags").value),
+    hashtags: [...editorSelectedTags],
     ingredients: document
       .getElementById("field-ingredients")
       .value.split("\n")
@@ -346,7 +389,6 @@ async function importFromBloggerXML(file) {
   let importedCount = 0;
 
   for (const entry of entries) {
-    // В выгрузке Blogger посты имеют term="http://google.com"
     const categories = Array.from(entry.getElementsByTagName("category"));
     const isPost = categories.some((c) => (c.getAttribute("term") || "").includes("#post"));
     if (!isPost) continue;
@@ -354,7 +396,6 @@ async function importFromBloggerXML(file) {
     const titleEl = entry.getElementsByTagName("title")[0];
     const title = titleEl ? titleEl.textContent.trim() : "Без названия";
 
-    // Ярлыки Blogger (scheme="http://blogger.com")
     const labels = categories
       .filter((c) => (c.getAttribute("scheme") || "").includes("blogger.com"))
       .map((c) => c.getAttribute("term"))
@@ -363,12 +404,10 @@ async function importFromBloggerXML(file) {
     const category = labels[0] || "Из блога";
     const hashtags = normalizeHashtags(labels);
 
-    // Ссылка на оригинал поста
     const links = Array.from(entry.getElementsByTagName("link"));
     const altLink = links.find((l) => l.getAttribute("rel") === "alternate");
     const sourceUrl = altLink ? altLink.getAttribute("href") : "";
 
-    // HTML контент поста
     const contentEl = entry.getElementsByTagName("content")[0];
     const htmlStr = contentEl ? contentEl.textContent : "";
     const tempDiv = document.createElement("div");
@@ -377,7 +416,6 @@ async function importFromBloggerXML(file) {
     const firstImg = tempDiv.querySelector("img");
     const photo = firstImg ? firstImg.getAttribute("src") || "" : "";
 
-    // Разбиваем текст поста на строки для дальнейшего удобного редактирования
     const rawLines = tempDiv.innerText
       .split("\n")
       .map((l) => l.trim())
@@ -406,10 +444,14 @@ async function importFromBloggerXML(file) {
 // --- Авторизация по ПИН-коду ---
 function setAdminMode(enabled) {
   isAdmin = enabled;
-  document.getElementById("btn-admin-toggle").textContent = enabled ? "🔓" : "🔒";
-  document.getElementById("btn-add-recipe").classList.toggle("hidden", !enabled);
+  document.getElementById("btn-admin-toggle").classList.toggle("hidden", enabled);
+  document.getElementById("btn-exit-admin-top").classList.toggle("hidden", !enabled);
   document.getElementById("admin-panel").classList.toggle("hidden", !enabled);
   document.getElementById("view-admin-actions").classList.toggle("hidden", !enabled);
+
+  if (!enabled) {
+    document.getElementById("editor-modal").classList.add("hidden");
+  }
 }
 
 // --- Инициализация событий ---
@@ -417,7 +459,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   await initDB();
   await refreshUI();
 
-  // Регистрация Service Worker для офлайн-работы
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
@@ -446,7 +487,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderRecipes();
   });
 
-  // Клик по хештегам
+  // Клик по хештегам на главной
   document.getElementById("hashtags-bar").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-tag]");
     if (!btn) return;
@@ -467,22 +508,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("recipe-modal").classList.add("hidden");
   });
 
-  // Кнопка замка / ПИН-код
+  // Кнопка замка / ПИН-код / выход из режима редактирования
   const pinModal = document.getElementById("pin-modal");
   const pinInput = document.getElementById("pin-input");
   const pinError = document.getElementById("pin-error");
 
   document.getElementById("btn-admin-toggle").addEventListener("click", () => {
-    if (isAdmin) {
-      setAdminMode(false);
-    } else {
-      pinInput.value = "";
-      pinError.classList.add("hidden");
-      pinModal.classList.remove("hidden");
-      setTimeout(() => pinInput.focus(), 50);
-    }
+    pinInput.value = "";
+    pinError.classList.add("hidden");
+    pinModal.classList.remove("hidden");
+    setTimeout(() => pinInput.focus(), 50);
   });
 
+  document.getElementById("btn-exit-admin-top").addEventListener("click", () => setAdminMode(false));
   document.getElementById("btn-lock-admin").addEventListener("click", () => setAdminMode(false));
   document.getElementById("btn-pin-cancel").addEventListener("click", () => pinModal.classList.add("hidden"));
 
@@ -523,15 +561,50 @@ document.addEventListener("DOMContentLoaded", async () => {
     await refreshUI();
   });
 
-  // Загрузка фото с телефона
+  // Выбор / создание хештегов в редакторе
+  document.getElementById("editor-existing-tags").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-editor-tag]");
+    if (!btn) return;
+    const tag = btn.dataset.editorTag;
+    if (editorSelectedTags.has(tag)) {
+      editorSelectedTags.delete(tag);
+    } else {
+      editorSelectedTags.add(tag);
+    }
+    renderEditorTags();
+  });
+
+  document.getElementById("btn-add-tag").addEventListener("click", addNewTagFromInput);
+  document.getElementById("field-new-tag").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addNewTagFromInput();
+    }
+  });
+
+  // Загрузка / удаление фото с телефона
   document.getElementById("field-photo-file").addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     currentPhotoData = await compressImage(file);
     document.getElementById("field-photo-url").value = "";
-    const preview = document.getElementById("photo-preview");
-    preview.src = currentPhotoData;
-    preview.classList.remove("hidden");
+    updatePhotoPreview(currentPhotoData);
+  });
+
+  document.getElementById("field-photo-url").addEventListener("input", (e) => {
+    const val = e.target.value.trim();
+    if (val) {
+      updatePhotoPreview(val);
+    } else {
+      updatePhotoPreview(currentPhotoData);
+    }
+  });
+
+  document.getElementById("btn-remove-photo").addEventListener("click", () => {
+    currentPhotoData = "";
+    document.getElementById("field-photo-url").value = "";
+    document.getElementById("field-photo-file").value = "";
+    updatePhotoPreview("");
   });
 
   // Импорт XML из Blogger
@@ -542,7 +615,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.target.value = "";
   });
 
-  // Экспорт в JSON (резервная копия)
+  // Экспорт в JSON
   document.getElementById("btn-export-json").addEventListener("click", () => {
     const blob = new Blob([JSON.stringify(allRecipes, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
